@@ -30,6 +30,7 @@ const NO_JWT_REQUIRED_PATHS = [
     '/auth/verify-otp',      // ⚠ CRITICAL - Returns JWT token
     '/auth/refresh',         // Exchanges refresh_token cookie for new tokens - must work when access token expired
     '/auth/me',              // Reads HttpOnly cookie for SSO
+    '/auth/session/nextauth-bridge', // Server-side NextAuth link email (credentialed)
     '/auth/session/bridge-code',  // Opaque bridge code from existing idling session (CORS + cookies)
     '/auth/session/from-idling',  // Redeem bridge code → host-scoped Set-Cookie
     '/signup',

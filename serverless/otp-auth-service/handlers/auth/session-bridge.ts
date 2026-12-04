@@ -212,6 +212,38 @@ function normalizeTargetHost(raw: string): string | null {
 }
 
 /**
+ * GET /auth/session/nextauth-bridge
+ *
+ * Returns customerId + OTP email for same-site NextAuth linking on idling.app.
+ * Credentialed only — caller must forward the user's auth_token / refresh_token cookies.
+ * Not for public UserInfo; use /auth/me for JWT claims without email.
+ */
+export async function handleGetNextauthBridge(request: Request, env: Env): Promise<Response> {
+    if (request.method !== 'GET') {
+        return jsonResponse({ error: 'method_not_allowed' }, 405, env, request);
+    }
+
+    const session = await resolveActiveSession(request, env);
+    if (!session) {
+        return jsonResponse({ error: 'unauthorized' }, 401, env, request);
+    }
+
+    return jsonResponse(
+        {
+            customerId: session.customerId,
+            email: session.email,
+        },
+        200,
+        env,
+        request,
+        [
+            ['Cache-Control', 'no-store, private'],
+            ['Pragma', 'no-cache'],
+        ],
+    );
+}
+
+/**
  * POST /auth/session/bridge-code
  * Body: { target_host: "short.army" }
  */

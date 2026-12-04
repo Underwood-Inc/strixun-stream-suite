@@ -34,6 +34,7 @@ export {
 
 // Cross-TLD session bridge (idling.app → short.army)
 export {
+    handleGetNextauthBridge,
     handleIssueSessionBridge,
     handleRedeemSessionBridge,
 } from './auth/session-bridge.js';
