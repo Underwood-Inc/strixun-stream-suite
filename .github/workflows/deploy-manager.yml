@@ -1075,7 +1075,18 @@ jobs:
           else
             # Custom domains (short.army, s.idling.app, …) bind the TOP-LEVEL worker only.
             # Do NOT use --env production (legacy workers.dev alias strixun-url-shortener-production-production).
-            pnpm exec wrangler deploy
+            # NOTE: Must use NO flag (not --env="") to match where secrets are stored (see access-service deploy).
+            for attempt in 1 2 3; do
+              echo "Deploy attempt $attempt/3..."
+              if pnpm exec wrangler deploy; then
+                exit 0
+              fi
+              if [ $attempt -lt 3 ]; then
+                echo "Deploy failed (504 from Cloudflare Workers API is often transient). Retrying in 30s..."
+                sleep 30
+              fi
+            done
+            exit 1
           fi
       
       - name: Rollback on Failure
