@@ -70,12 +70,12 @@ export default defineConfig({
     workbox: {
       cleanupOutdatedCaches: true,
       clientsClaim: true,
-      // Precache only immutable hashed chunks + static images — not main.js/style.css (stable names).
+      // Precache hashed JS chunks + static images — not the HTML shell, config, or stable CSS name.
       globPatterns: ['**/*.{ico,png,svg,woff2,webmanifest}', '**/assets/js/*-*.js'],
       globIgnores: ['**/index.html', '**/config.js', '**/version.json'],
       runtimeCaching: [
         {
-          urlPattern: /\/assets\/js\/main\.js(\?.*)?$/i,
+          urlPattern: /\/assets\/js\/main(-[a-zA-Z0-9_-]+)?\.js(\?.*)?$/i,
           handler: 'NetworkOnly',
         },
         {
@@ -189,7 +189,7 @@ export default defineConfig({
       },
       output: {
         // Preserve original file structure for OBS compatibility
-        entryFileNames: 'assets/js/[name].js',
+        entryFileNames: 'assets/js/[name]-[hash].js',
         chunkFileNames: 'assets/js/[name]-[hash].js',
         assetFileNames: assetInfo => {
           if (assetInfo.name?.endsWith('.css')) {

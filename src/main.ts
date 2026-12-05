@@ -63,8 +63,8 @@ if (typeof window !== 'undefined') {
   (window as any).CHAT_SIGNALING_URL = 'https://chat-api.idling.app';
 }
 
-import { mount } from 'svelte';
 import App from './App.svelte';
+import { mountStreamSuiteApp } from './lib/bootstrap/streamSuiteMount';
 import './styles/main.scss';
 
 // Initialize core communication layer FIRST
@@ -94,11 +94,7 @@ initializeCore().catch(error => {
 // Reload once if version.json reports a newer deploy than this tab last ran (non-blocking for es2020 bundle).
 void runDeployCacheBust();
 
-// Initialize the app using Svelte 5 mount API
-const app = mount(App, {
-  target: document.body,
-  props: {}
-});
+const app = mountStreamSuiteApp({ App });
 
 // Don't initialize here - let App.svelte handle it in onMount
 // This ensures the Svelte app is fully mounted before initialization

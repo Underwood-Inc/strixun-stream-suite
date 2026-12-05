@@ -44,9 +44,10 @@ if (!html.includes('id="deploy-cache-bust"')) {
 }
 
 html = html.replace(/src="(\/?)config\.js(\?v=[^"]*)?"/g, `src="/config.js?v=${shortSha}"`);
+// Entry bundle uses a content hash in the filename; strip stale ?v= if present.
 html = html.replace(
-  /src="(\/?)assets\/js\/main\.js(\?v=[^"]*)?"/g,
-  `src="/assets/js/main.js?v=${shortSha}"`,
+  /src="(\/?)assets\/js\/main-[a-zA-Z0-9_-]+\.js\?v=[^"]*"/g,
+  (match) => match.replace(/\?v=[^"]*/, ''),
 );
 html = html.replace(
   /href="(\/?assets\/css\/[a-zA-Z0-9_.-]+\.css)(\?v=[^"]*)?"/g,
