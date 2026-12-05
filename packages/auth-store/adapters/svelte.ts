@@ -10,6 +10,7 @@
 import { writable, derived, get, type Writable, type Readable } from 'svelte/store';
 import type { AuthenticatedCustomer, AuthStoreConfig } from '../core/types';
 import { fetchCustomerInfo, decodeJWTPayload, refreshAuth } from '../core/api';
+import { buildAuthLogoutRequestHeaders } from '../core/logoutHeaders';
 import { deleteCookie } from '../core/utils';
 
 const PROACTIVE_REFRESH_MS = 14 * 60 * 1000;
@@ -147,10 +148,8 @@ export function createAuthStore(config?: AuthStoreConfig) {
             
             const response = await fetch(`${apiUrl}/auth/logout`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                credentials: 'include', // Send HttpOnly cookie
+                headers: buildAuthLogoutRequestHeaders(),
+                credentials: 'include',
             });
             
             if (!response.ok) {
@@ -163,6 +162,7 @@ export function createAuthStore(config?: AuthStoreConfig) {
             saveAuthState(null);
             // Also try to delete cookie client-side (though server should have cleared it)
             deleteCookie('auth_token', '.idling.app', '/');
+            deleteCookie('refresh_token', '.idling.app', '/');
         }
     }
     

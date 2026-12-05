@@ -9,7 +9,11 @@ import { getAuthCacheHeaders } from '../../utils/cache-headers.js';
 import { hashEmail } from '../../utils/crypto.js';
 import { getClientIP } from '../../utils/ip.js';
 import { createFingerprintHash } from '@strixun/api-framework';
-import { getCookieDomainForRequestHost, getCookieDomains } from '../../utils/cookie-domains.js';
+import {
+    getCookieDomainForRequestHost,
+    getCookieDomains,
+    tryGetCookieDomainForClientRequest,
+} from '../../utils/cookie-domains.js';
 import { getSigningContext, verifyAsymmetricJWT, importPublicKey } from '../../utils/asymmetric-jwt.js';
 
 interface Env {
@@ -268,10 +272,15 @@ function resolveLogoutCookieDomains(env: Env, request: Request, isProduction: bo
     }
 
     const domains = new Set(getCookieDomains(env, null));
-    try {
-        domains.add(getCookieDomainForRequestHost(request, env));
-    } catch {
-        // Origin/Host not in ALLOWED_ORIGINS — still clear configured SSO domains
+    const clientDomain = tryGetCookieDomainForClientRequest(request, env);
+    if (clientDomain) {
+        domains.add(clientDomain);
+    } else {
+        try {
+            domains.add(getCookieDomainForRequestHost(request, env));
+        } catch {
+            // Origin/Host not in ALLOWED_ORIGINS — still clear configured SSO domains
+        }
     }
     return Array.from(domains);
 }

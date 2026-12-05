@@ -70,6 +70,48 @@ function requestHostname(request: Request): string {
 }
 
 /**
+ * Browser client host for credentialed POST /auth/logout (Origin/Referer), not auth.idling.app Host.
+ */
+export function requestClientHostname(request: Request): string {
+    const origin = request.headers.get('Origin');
+    if (origin) {
+        try {
+            return new URL(origin).hostname.toLowerCase();
+        } catch {
+            // fall through
+        }
+    }
+    const referer = request.headers.get('Referer');
+    if (referer) {
+        try {
+            return new URL(referer).hostname.toLowerCase();
+        } catch {
+            // fall through
+        }
+    }
+    return requestHostname(request);
+}
+
+/**
+ * Registrable cookie domain for the app that initiated logout (e.g. sss.idling.app → .idling.app).
+ */
+export function tryGetCookieDomainForClientRequest(request: Request, env: Env): string | null {
+    if (env.ENVIRONMENT === 'development') {
+        return 'localhost';
+    }
+    const hostname = requestClientHostname(request);
+    if (!hostname) {
+        return null;
+    }
+    const domain = extractRootDomainFromHostname(hostname);
+    const allowed = new Set(getCookieDomains(env, null));
+    if (!allowed.has(domain)) {
+        return null;
+    }
+    return domain;
+}
+
+/**
  * Cookie Domain= for the browser host that invoked this request (single TLD only).
  * Used when minting cookies on short.army without leaking .idling.app Set-Cookie lines.
  */
