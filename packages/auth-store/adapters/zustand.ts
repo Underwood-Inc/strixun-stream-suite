@@ -87,16 +87,15 @@ export function createAuthStore(config?: AuthStoreConfig) {
             stopProactiveRefresh();
             try {
                 const apiUrl = config?.authApiUrl || getAuthApiUrl(config);
-                const { createAPIClient } = await import('@strixun/api-framework/client');
-                const authClient = createAPIClient({
-                    baseURL: apiUrl,
-                    timeout: 5000,
-                    // CRITICAL: Include credentials to send HttpOnly cookies
-                    credentials: 'include' as RequestCredentials,
+                const { buildAuthLogoutRequestHeaders } = await import('../core/logoutHeaders');
+                const response = await fetch(`${apiUrl}/auth/logout`, {
+                    method: 'POST',
+                    headers: buildAuthLogoutRequestHeaders(),
+                    credentials: 'include',
                 });
-                
-                // Call logout endpoint - this clears the HttpOnly cookie
-                await authClient.post('/auth/logout', {});
+                if (!response.ok) {
+                    console.warn('[Auth] Logout API call failed:', response.status);
+                }
             } catch (error) {
                 console.warn('[Auth] Logout API call failed:', error);
             } finally {
