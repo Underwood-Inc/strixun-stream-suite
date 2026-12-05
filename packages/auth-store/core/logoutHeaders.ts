@@ -1,10 +1,5 @@
-export interface AuthLogoutRequestHeaders extends Record<string, string> {
-  'Content-Type': string;
-  Origin?: string;
-}
-
-export function buildAuthLogoutRequestHeaders(): AuthLogoutRequestHeaders {
-  const headers: AuthLogoutRequestHeaders = {
+export function buildAuthLogoutRequestHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
   if (typeof window !== 'undefined' && window.location?.origin) {
