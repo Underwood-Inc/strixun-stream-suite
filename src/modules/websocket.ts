@@ -465,6 +465,9 @@ export function disconnect(): void {
   connected.set(false);
   updateConnectionUI();
   updateConnectionState();
+  if (typeof (window as any).ScriptStatus?.updateFeatureAvailability === 'function') {
+    (window as any).ScriptStatus.updateFeatureAvailability();
+  }
   
   // Update banner when disconnected
   if (typeof (window as any).ScriptStatus?.renderStartupBanner === 'function') {
@@ -496,6 +499,9 @@ async function handleMessage(data: OBSMessage, password: string): Promise<void> 
     connected.set(true);
     updateConnectionUI();
     updateConnectionState();
+    if (typeof (window as any).ScriptStatus?.updateFeatureAvailability === 'function') {
+      (window as any).ScriptStatus.updateFeatureAvailability();
+    }
     
     // Initialize OBS persistent storage for dock AND regular browser once the socket is identified
     if (ws) {

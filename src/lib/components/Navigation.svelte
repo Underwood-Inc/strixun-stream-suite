@@ -23,6 +23,10 @@
   import { navigate, currentPath } from '../../router';
   import { getNavRoutes, type AppRoute } from '../../router/routes';
   import { uiFlags, isNavRouteVisible, isRouteEnabled } from '../../stores/ui-feature-flags';
+
+  // Top-level $ subscription — $connected inside plain functions is not reactive in Svelte
+  let obsConnected = false;
+  $: obsConnected = $connected;
   
   // Get navigation routes from centralized config
   $: navRoutes = getNavRoutes().filter((route) => isNavRouteVisible(route, $uiFlags));
@@ -37,6 +41,10 @@
   function handleTabClick(e: MouseEvent, route: AppRoute): void {
     e.preventDefault();
     e.stopPropagation();
+
+    if (isRouteDisabled(route)) {
+      return;
+    }
     
     // Show particle effect
     try {
@@ -65,7 +73,7 @@
     }
     
     // Check connection requirement
-    if (route.requiresConnection && !$connected) {
+    if (route.requiresConnection && !obsConnected) {
       return true;
     }
     
@@ -80,7 +88,7 @@
     const parts: string[] = [];
     const isDisabled = isRouteDisabled(route);
     const hasDOMInterference = $domInterferenceDetected && RESTRICTED_PATHS_ON_INTERFERENCE.includes(route.path);
-    const needsConnection = route.requiresConnection && !$connected;
+    const needsConnection = route.requiresConnection && !obsConnected;
     
     // Title section with route label and description
     const description = route.meta?.description || '';
@@ -149,7 +157,7 @@
       return 'info';
     }
     
-    if (route.isWip || (route.requiresConnection && !$connected)) {
+    if (route.isWip || (route.requiresConnection && !obsConnected)) {
       return 'warning';
     }
     
