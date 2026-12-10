@@ -9,6 +9,7 @@
  */
 
 import type { AuthStoreConfig } from './types';
+import { AuthTransportError, isAuthTransportError } from './errors';
 
 /**
  * Check if running in development/localhost
@@ -158,7 +159,9 @@ export async function fetchCustomerInfo(
             }
             // Actual network/server errors - fail fast
             const errorMessage = networkError instanceof Error ? networkError.message : String(networkError);
-            throw new Error(`Network error checking authentication: ${errorMessage}. Check your connection and that the auth service is running at ${apiUrl}.`);
+            throw new AuthTransportError(
+                `Network error checking authentication: ${errorMessage}. Check your connection and that the auth service is running at ${apiUrl}.`
+            );
         }
         
         // 401/403 means not authenticated - this is expected, return null (defensive; API client throws so we rarely reach here)
@@ -169,7 +172,9 @@ export async function fetchCustomerInfo(
         // Other non-OK statuses are errors - fail fast
         if (authResponse.status !== 200 || !authResponse.data) {
             const errorText = authResponse.data ? JSON.stringify(authResponse.data) : 'Unknown error';
-            throw new Error(`Auth service returned error ${authResponse.status}: ${errorText}. Check auth service configuration.`);
+            throw new AuthTransportError(
+                `Auth service returned error ${authResponse.status}: ${errorText}. Check auth service configuration.`
+            );
         }
         
         const customerId = authResponse.data.customerId;
@@ -183,13 +188,37 @@ export async function fetchCustomerInfo(
         };
     } catch (error) {
         // If it's already our error, re-throw it (fail-fast)
-        if (error instanceof Error && (error.message.includes('Network error') || error.message.includes('Auth service returned error'))) {
+        if (isAuthTransportError(error)) {
             throw error;
         }
         
         // For other errors, wrap and throw (fail-fast)
         const errorMessage = error instanceof Error ? error.message : String(error);
-        throw new Error(`Failed to fetch customer info: ${errorMessage}. Check auth service configuration.`);
+        throw new AuthTransportError(
+            `Failed to fetch customer info: ${errorMessage}. Check auth service configuration.`
+        );
+    }
+}
+
+/**
+ * After a 401/403 on a credentialed resource, try the same recovery as checkAuth:
+ * refresh cookies once, then verify /auth/me. Does not clear any client state.
+ *
+ * @returns true when refresh succeeded and /auth/me returned a customer (session alive).
+ */
+export async function recoverSessionAfterUnauthorized(config?: AuthStoreConfig): Promise<boolean> {
+    const refreshed = await refreshAuth(config);
+    if (!refreshed) {
+        return false;
+    }
+    try {
+        const customerInfo = await fetchCustomerInfo(null, config);
+        return customerInfo !== null;
+    } catch (error) {
+        if (isAuthTransportError(error)) {
+            return true;
+        }
+        return false;
     }
 }
 

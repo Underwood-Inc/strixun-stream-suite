@@ -205,6 +205,9 @@ export const authStore = createAuthStore();
 ## Notes
 
 - The store uses HttpOnly cookies for auth; `checkAuth` calls `/auth/me` and, on 401, calls `POST /auth/refresh` (with `credentials: 'include'`) then retries `/auth/me`. Refresh is deduped (one in-flight refresh shared by concurrent callers) and retried once on transient failure before treating the user as logged out.
+- Network or auth-service outage during `checkAuth` does **not** clear local session state (`AuthTransportError`). Invalid or expired sessions still clear after refresh fails.
+- When the tab becomes visible again, adapters run one immediate `POST /auth/refresh` before rescheduling the 14-minute proactive refresh.
+- `recoverSessionAfterUnauthorized()` (core API) performs refresh + `/auth/me` — use before clearing UI on 401 from encryption or other credentialed endpoints.
 - If refresh fails and the user must request an OTP again, the server allows one OTP request without counting toward the rate limit when that email had a successful login or refresh in the last 30 minutes (recovery pass). See OIDC_ARCHITECTURE.md for details.
 - User info (displayName, customerId, isSuperAdmin) is automatically fetched from `/auth/me` endpoint.
 - All API calls use `@strixun/api-framework/client` for consistent error handling and encryption support.

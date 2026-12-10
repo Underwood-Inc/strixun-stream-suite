@@ -28,15 +28,28 @@ export const requireAuth: RouteGuard = async (to: ParsedRoute, _from: ParsedRout
   // Dynamically import to avoid circular dependencies
   const { isAuthenticated, encryptionEnabled, authCheckComplete } = await import('../stores/auth');
   
-  const authComplete = get(authCheckComplete);
-  const encEnabled = get(encryptionEnabled);
-  const authenticated = get(isAuthenticated);
-  
-  // If auth check hasn't completed yet, allow navigation
-  // The router will re-check when auth state is determined
+  let authComplete = get(authCheckComplete);
+  let encEnabled = get(encryptionEnabled);
+  let authenticated = get(isAuthenticated);
+
   if (!authComplete) {
-    console.log('[Guard:requireAuth] Auth check not complete, allowing for now');
-    return true;
+    console.log('[Guard:requireAuth] Auth check not complete, waiting...');
+    const maxWait = 5000;
+    const checkInterval = 100;
+    let waited = 0;
+
+    while (!authComplete && waited < maxWait) {
+      await new Promise((resolve) => setTimeout(resolve, checkInterval));
+      waited += checkInterval;
+      authComplete = get(authCheckComplete);
+      encEnabled = get(encryptionEnabled);
+      authenticated = get(isAuthenticated);
+    }
+
+    if (!authComplete) {
+      console.log('[Guard:requireAuth] Auth check timed out, redirecting to login');
+      return '/login';
+    }
   }
   
   // If encryption is not enabled, auth is not required

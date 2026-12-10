@@ -5,7 +5,7 @@
  */
 
 import { navigateTo, restorePage } from '../stores/navigation';
-import { bootstrapUiFeatureFlags } from '../stores/ui-feature-flags';
+import { refreshUiFeatureFlags } from '../stores/ui-feature-flags';
 import { setPhase, setSubstatus, setReady, setError } from '../stores/initialization';
 import * as App from './app';
 import { Layouts } from './layouts';
@@ -108,8 +108,17 @@ export async function initializeApp(): Promise<void> {
   });
   EventBus.on('auth:required', async (data: { reason?: string; status?: number } | undefined) => {
     try {
-      // A2: If encryption becomes locked (cookie expired), force re-auth immediately.
-      const { clearAuth } = await import('../stores/auth');
+      const { recoverSessionAfterUnauthorized } = await import('@strixun/auth-store/core/api');
+      const { getDefaultAuthConfig } = await import('@strixun/auth-store/core');
+      const { clearAuth, checkAuth } = await import('../stores/auth');
+
+      const recovered = await recoverSessionAfterUnauthorized(getDefaultAuthConfig());
+      if (recovered) {
+        await checkAuth();
+        addLogEntry('Session refreshed — encryption unlocked', 'info', 'AUTH');
+        return;
+      }
+
       clearAuth();
       addLogEntry(
         `Authentication required (${data?.reason || 'unknown'}). Please sign in again.`,
@@ -217,8 +226,6 @@ export async function initializeApp(): Promise<void> {
     } else if (authenticated) {
       addLogEntry('Customer authenticated - encryption enabled', 'success', 'AUTH');
     }
-
-    bootstrapUiFeatureFlags();
     
     // Initialize modules
     setPhase('modules', 'Initializing modules...', 'Loading application components');
@@ -507,7 +514,7 @@ export async function completeAppInitialization(): Promise<void> {
  */
 
 export async function completeInitializationAfterAuth(): Promise<void> {
-  bootstrapUiFeatureFlags();
+  await refreshUiFeatureFlags();
   const { addLogEntry } = await import('../stores/activity-log');
   try {
     addLogEntry('Completing initialization after authentication...', 'info', 'AUTH');

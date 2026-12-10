@@ -184,9 +184,21 @@ describe('Auth Store - Svelte Adapter (HttpOnly Cookie SSO)', () => {
             expect(get(authStore.isAuthenticated)).toBe(false);
         });
 
-        it('should handle fetch errors gracefully', async () => {
-            vi.mocked(fetchCustomerInfo).mockRejectedValue(new Error('Network error'));
-            
+        it('should preserve state on transport errors when already authenticated', async () => {
+            authStore.login('valid_jwt_token');
+            const { AuthTransportError } = await import('../core/errors');
+            vi.mocked(fetchCustomerInfo).mockRejectedValue(
+                new AuthTransportError('Network error checking authentication: offline')
+            );
+
+            await expect(authStore.checkAuth()).rejects.toThrow('Authentication check failed');
+            expect(get(authStore.isAuthenticated)).toBe(true);
+        });
+
+        it('should clear state on non-transport fetch errors when authenticated', async () => {
+            authStore.login('valid_jwt_token');
+            vi.mocked(fetchCustomerInfo).mockRejectedValue(new Error('Unexpected parser failure'));
+
             await expect(authStore.checkAuth()).rejects.toThrow('Authentication check failed');
             expect(get(authStore.isAuthenticated)).toBe(false);
         });

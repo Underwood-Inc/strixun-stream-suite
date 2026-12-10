@@ -10,7 +10,7 @@
 import { writable, derived, get, type Writable, type Readable } from 'svelte/store';
 import type { AuthenticatedCustomer, AuthStoreConfig } from '../core/types';
 import { fetchCustomerInfo, decodeJWTPayload, refreshAuth } from '../core/api';
-import { buildAuthLogoutRequestHeaders } from '../core/logoutHeaders';
+import { isAuthTransportError } from '../core/errors';
 import { deleteCookie } from '../core/utils';
 
 const PROACTIVE_REFRESH_MS = 14 * 60 * 1000;
@@ -46,7 +46,12 @@ function attachVisibilityListener(getIsAuthenticated: () => boolean, cfg?: AuthS
     if (document.hidden) {
       stopProactiveRefresh();
     } else if (getIsAuthenticated()) {
-      scheduleProactiveRefresh(getIsAuthenticated, cfg);
+      void (async () => {
+        await refreshAuth(cfg);
+        if (getIsAuthenticated()) {
+          scheduleProactiveRefresh(getIsAuthenticated, cfg);
+        }
+      })();
     }
   });
 }
@@ -148,8 +153,10 @@ export function createAuthStore(config?: AuthStoreConfig) {
             
             const response = await fetch(`${apiUrl}/auth/logout`, {
                 method: 'POST',
-                headers: buildAuthLogoutRequestHeaders(),
-                credentials: 'include',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                credentials: 'include', // Send HttpOnly cookie
             });
             
             if (!response.ok) {
@@ -162,7 +169,6 @@ export function createAuthStore(config?: AuthStoreConfig) {
             saveAuthState(null);
             // Also try to delete cookie client-side (though server should have cleared it)
             deleteCookie('auth_token', '.idling.app', '/');
-            deleteCookie('refresh_token', '.idling.app', '/');
         }
     }
     
@@ -200,6 +206,10 @@ export function createAuthStore(config?: AuthStoreConfig) {
             return false;
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : String(error);
+            if (isAuthTransportError(error)) {
+                console.warn('[Auth] Check auth skipped clearing state (transport error):', errorMessage);
+                throw new Error(`Authentication check failed: ${errorMessage}. Check your connection and that the auth service is running.`);
+            }
             console.error('[Auth] Check auth failed with critical error:', errorMessage);
             saveAuthState(null);
             throw new Error(`Authentication check failed: ${errorMessage}. Check your connection and that the auth service is running.`);
@@ -235,6 +245,10 @@ export function createAuthStore(config?: AuthStoreConfig) {
         try {
             await checkAuth();
         } catch (error) {
+            if (isAuthTransportError(error)) {
+                console.warn('[Auth] Failed to load auth state (transport error, keeping prior state):', error);
+                return;
+            }
             console.error('[Auth] Failed to load auth state:', error);
             saveAuthState(null);
         }
