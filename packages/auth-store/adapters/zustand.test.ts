@@ -293,8 +293,7 @@ describe('Zustand Auth Store Adapter', () => {
             expect(state.isAuthenticated).toBe(true);
         });
 
-        it('should clear auth state on fetch error', async () => {
-            // First set authenticated state
+        it('should preserve auth state on transport errors', async () => {
             const customer: AuthenticatedCustomer = {
                 customerId: 'cust_123',
                 email: 'test@example.com',
@@ -302,15 +301,16 @@ describe('Zustand Auth Store Adapter', () => {
             };
             store.getState().setCustomer(customer);
 
-            // Mock fetch error (checkAuth throws on critical errors)
             const { fetchCustomerInfo } = await import('../core/api.js');
-            vi.mocked(fetchCustomerInfo).mockRejectedValue(new Error('Network error'));
+            const { AuthTransportError } = await import('../core/errors.js');
+            vi.mocked(fetchCustomerInfo).mockRejectedValue(
+                new AuthTransportError('Network error checking authentication: offline')
+            );
 
             await expect(store.getState().checkAuth()).rejects.toThrow(/Authentication check failed/);
             const state = store.getState();
-            expect(state.customer).toBeNull();
-            expect(state.isAuthenticated).toBe(false);
-            expect(state.isSuperAdmin).toBe(false);
+            expect(state.customer?.customerId).toBe('cust_123');
+            expect(state.isAuthenticated).toBe(true);
         });
 
         it('should handle customer info without displayName', async () => {

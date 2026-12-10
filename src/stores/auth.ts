@@ -53,8 +53,6 @@ export async function loadAuthState(): Promise<void> {
   } catch (error) {
     console.error('[Auth] Failed to load auth state:', error);
     authStore.setCustomer(null);
-  } finally {
-    authCheckComplete.set(true);
   }
 }
 

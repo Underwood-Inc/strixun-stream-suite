@@ -135,29 +135,21 @@ export async function isEncryptionEnabled(): Promise<boolean> {
  * No offline decrypt: this will fail if the session is expired/invalid.
  */
 export async function fetchSessionDek(): Promise<string> {
-  // CRITICAL: On localhost, always use the Vite proxy path to avoid CORS/cookie issues across ports.
-  // Never call window.getOtpAuthApiUrl() on localhost (it can be cached/stale and can bypass proxy).
-  let authApiUrl = '';
-  const isLocalhost =
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1' ||
-      (typeof import.meta !== 'undefined' && (import.meta.env?.DEV || import.meta.env?.MODE === 'development')));
+  const { getAuthApiUrl, fetchWithAuthRetry, refreshAuth } = await import('@strixun/auth-store/core/api');
+  const { getDefaultAuthConfig } = await import('@strixun/auth-store/core');
+  const config = getDefaultAuthConfig();
+  const authApiUrl = getAuthApiUrl(config);
 
-  if (isLocalhost) {
-    authApiUrl = '/auth-api';
-  } else if (typeof window !== 'undefined' && (window as any).getOtpAuthApiUrl) {
-    const url = (window as any).getOtpAuthApiUrl();
-    if (typeof url === 'string') authApiUrl = url;
-  }
-
-  if (!authApiUrl) authApiUrl = '/auth-api';
-
-  const response = await fetch(`${authApiUrl}/auth/encryption/dek`, {
+  const dekRequest: RequestInit = {
     method: 'GET',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
     cache: 'no-store',
+  };
+
+  const response = await fetchWithAuthRetry(`${authApiUrl}/auth/encryption/dek`, dekRequest, {
+    tryRefresh: () => refreshAuth(config),
+    maxAttempts: 2,
   });
 
   if (response.status === 401 || response.status === 403) {

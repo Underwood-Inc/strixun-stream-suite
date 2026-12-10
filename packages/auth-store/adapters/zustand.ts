@@ -12,6 +12,7 @@
 import { create, type StateCreator } from 'zustand';
 import type { AuthenticatedCustomer, AuthState, AuthStoreMethods, AuthStoreConfig } from '../core/types';
 import { fetchCustomerInfo, getAuthApiUrl, refreshAuth } from '../core/api';
+import { isAuthTransportError } from '../core/errors';
 
 /** Access token TTL is 15 min; refresh 1 min before so the tab never sees 401. */
 const PROACTIVE_REFRESH_MS = 14 * 60 * 1000;
@@ -49,7 +50,12 @@ function attachVisibilityListener(get: () => ZustandAuthState, cfg?: AuthStoreCo
         if (document.hidden) {
             stopProactiveRefresh();
         } else if (get().isAuthenticated) {
-            scheduleProactiveRefresh(get, cfg);
+            void (async () => {
+                await refreshAuth(cfg);
+                if (get().isAuthenticated) {
+                    scheduleProactiveRefresh(get, cfg);
+                }
+            })();
         }
     });
 }
@@ -87,15 +93,16 @@ export function createAuthStore(config?: AuthStoreConfig) {
             stopProactiveRefresh();
             try {
                 const apiUrl = config?.authApiUrl || getAuthApiUrl(config);
-                const { buildAuthLogoutRequestHeaders } = await import('../core/logoutHeaders');
-                const response = await fetch(`${apiUrl}/auth/logout`, {
-                    method: 'POST',
-                    headers: buildAuthLogoutRequestHeaders(),
-                    credentials: 'include',
+                const { createAPIClient } = await import('@strixun/api-framework/client');
+                const authClient = createAPIClient({
+                    baseURL: apiUrl,
+                    timeout: 5000,
+                    // CRITICAL: Include credentials to send HttpOnly cookies
+                    credentials: 'include' as RequestCredentials,
                 });
-                if (!response.ok) {
-                    console.warn('[Auth] Logout API call failed:', response.status);
-                }
+                
+                // Call logout endpoint - this clears the HttpOnly cookie
+                await authClient.post('/auth/logout', {});
             } catch (error) {
                 console.warn('[Auth] Logout API call failed:', error);
             } finally {
@@ -145,6 +152,10 @@ export function createAuthStore(config?: AuthStoreConfig) {
                 return false;
             } catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
+                if (isAuthTransportError(error)) {
+                    console.warn('[Auth] Check auth skipped clearing state (transport error):', errorMessage);
+                    throw new Error(`Authentication check failed: ${errorMessage}. Check your connection and that the auth service is running.`);
+                }
                 console.error('[Auth] Check auth failed with critical error:', errorMessage);
                 
                 set({ 
