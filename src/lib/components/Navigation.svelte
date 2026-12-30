@@ -12,6 +12,7 @@
    * - Active page highlighting
    */
   
+  import { get } from 'svelte/store';
   import { connected } from '../../stores/connection';
   import { domInterferenceDetected } from '../../stores/dom-interference';
   import { celebrateClick } from '../../utils/particles';
@@ -22,14 +23,16 @@
   // Router imports
   import { navigate, currentPath } from '../../router';
   import { getNavRoutes, type AppRoute } from '../../router/routes';
-  import { uiFlags, isNavRouteVisible, isRouteEnabled } from '../../stores/ui-feature-flags';
-
-  // Top-level $ subscription — $connected inside plain functions is not reactive in Svelte
-  let obsConnected = false;
-  $: obsConnected = $connected;
+  import { uiFlags, isRouteEnabled } from '../../stores/ui-feature-flags';
   
   // Get navigation routes from centralized config
-  $: navRoutes = getNavRoutes().filter((route) => isNavRouteVisible(route, $uiFlags));
+  $: navRoutes = getNavRoutes().filter((route) => {
+    if (!isRouteEnabled(route.path, $uiFlags)) return false;
+    const tier = route.navTier ?? 'production';
+    if (tier === 'labs' && !$uiFlags.navLabs) return false;
+    if (tier === 'production' && !$uiFlags.navProduction) return false;
+    return true;
+  });
   
   // Pages restricted when DOM interference is detected
   const RESTRICTED_PATHS_ON_INTERFERENCE = ['/sources', '/text-cycler', '/swaps', '/layouts', '/chat', '/url-shortener'];
@@ -42,7 +45,7 @@
     e.preventDefault();
     e.stopPropagation();
 
-    if (isRouteDisabled(route)) {
+    if (isRouteDisabled(route, get(connected))) {
       return;
     }
     
@@ -61,9 +64,9 @@
   /**
    * Check if a route is disabled based on current state
    */
-  function isRouteDisabled(route: AppRoute): boolean {
-    // WIP routes stay disabled until a stream-suite.route.* flag enables them
-    if (route.isWip && !isRouteEnabled(route.path, $uiFlags)) {
+  function isRouteDisabled(route: AppRoute, conn: boolean): boolean {
+    // WIP routes are always disabled (in active development, not ready for use)
+    if (route.isWip) {
       return true;
     }
     
@@ -73,7 +76,7 @@
     }
     
     // Check connection requirement
-    if (route.requiresConnection && !obsConnected) {
+    if (route.requiresConnection && !conn) {
       return true;
     }
     
@@ -84,11 +87,11 @@
    * Get rich tooltip content for a route
    * Combines route label, flair info, and disabled reasons into structured HTML
    */
-  function getTooltipContent(route: AppRoute): string {
+  function getTooltipContent(route: AppRoute, conn: boolean): string {
     const parts: string[] = [];
-    const isDisabled = isRouteDisabled(route);
+    const isDisabled = isRouteDisabled(route, conn);
     const hasDOMInterference = $domInterferenceDetected && RESTRICTED_PATHS_ON_INTERFERENCE.includes(route.path);
-    const needsConnection = route.requiresConnection && !obsConnected;
+    const needsConnection = route.requiresConnection && !conn;
     
     // Title section with route label and description
     const description = route.meta?.description || '';
@@ -148,7 +151,7 @@
   /**
    * Get tooltip level for a route
    */
-  function getTooltipLevel(route: AppRoute): 'error' | 'warning' | 'info' | 'log' {
+  function getTooltipLevel(route: AppRoute, conn: boolean): 'error' | 'warning' | 'info' | 'log' {
     if ($domInterferenceDetected && RESTRICTED_PATHS_ON_INTERFERENCE.includes(route.path)) {
       return 'error';
     }
@@ -157,7 +160,7 @@
       return 'info';
     }
     
-    if (route.isWip || (route.requiresConnection && !obsConnected)) {
+    if (route.isWip || (route.requiresConnection && !conn)) {
       return 'warning';
     }
     
@@ -166,16 +169,15 @@
 </script>
 
 <nav class="tabs" use:stagger={{ preset: 'slideDown', stagger: 50, config: { duration: 250 } }}>
-  {#each navRoutes as route}
-    {@const isDisabled = isRouteDisabled(route)}
-    {@const flagUnlocked = route.isWip && isRouteEnabled(route.path, $uiFlags)}
-    {@const isActive = $currentPath === route.path && !isDisabled}
-    {@const statusFlair = (route.isWip && !flagUnlocked) ? 'wip' : (route.inTesting ? 'in-testing' : null)}
+  {#each navRoutes as route (`${route.path}-${$connected}`)}
+    {@const isDisabled = isRouteDisabled(route, $connected)}
+    {@const isActive = $currentPath === route.path && !isDisabled && !route.isWip}
+    {@const statusFlair = route.isWip ? 'wip' : (route.inTesting ? 'in-testing' : null)}
     <Tooltip 
-      text={getTooltipContent(route)} 
+      text={getTooltipContent(route, $connected)} 
       position="bottom" 
       delay={0}
-      level={getTooltipLevel(route)}
+      level={getTooltipLevel(route, $connected)}
     >
       <StatusFlair status={statusFlair}>
         <button

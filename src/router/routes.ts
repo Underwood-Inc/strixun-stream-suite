@@ -130,7 +130,6 @@ export const routes: AppRoute[] = [
     requiresConnection: true,
     isWip: false,
     inTesting: true,
-    navTier: 'labs',
     disabledReason: 'Connect to OBS first to use this feature',
     showInNav: true,
     meta: {
@@ -219,7 +218,7 @@ export const routes: AppRoute[] = [
     guards: [requireAuthStrict, requireNoInterference],
     requiresConnection: false,
     isWip: false,
-    inTesting: false,
+    inTesting: true,
     showInNav: true,
     meta: {
       title: 'URL Shortener',
